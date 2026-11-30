@@ -309,9 +309,21 @@ final class VLCController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     }
 
     /// Ajustes > Reproducción: audio y subtítulos preferidos.
-    private func applyPreferredTracks() {
+    /// Las pistas aparecen un rato después de empezar (más en pelis con muchas): si aún no hay, se reintenta unas veces.
+    private func applyPreferredTracks(attempt: Int = 0) {
+        guard !halted, !muted else { return }
+        let ready = audioTracks.contains { $0.id >= 0 }
+        if !ready, attempt < 6 {
+            let u = url
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.url == u else { return }
+                self.applyPreferredTracks(attempt: attempt + 1)
+            }
+            return
+        }
         let audioPref = PlaybackPrefs.audio
-        if !audioPref.isEmpty, let t = audioTracks.first(where: { $0.id >= 0 && PlaybackPrefs.matches($0.name, audioPref) }) {
+        if !audioPref.isEmpty, let t = audioTracks.first(where: { $0.id >= 0 && PlaybackPrefs.matches($0.name, audioPref) }),
+           t.id != currentAudio {
             setAudio(t.id)
         }
         switch PlaybackPrefs.subs {
@@ -734,9 +746,28 @@ enum PlaybackPrefs {
     static let subsKey = "carraca.pref.subs"            // "" | off | castellano | ingles | forzados
     static let autoNextKey = "carraca.pref.autonext"    // Bool (por defecto true)
 
-    static var audio: String { UserDefaults.standard.string(forKey: audioKey) ?? "" }
+    /// Sin elegir nada, castellano: si no, VLC decide solo (y con el iPhone en inglés suele coger el inglés).
+    /// Quien prefiera lo que venga lo elige en Ajustes ("" = El que venga).
+    static let audioDefault = "castellano"
+    static var audio: String { UserDefaults.standard.string(forKey: audioKey) ?? audioDefault }
     static var subs: String { UserDefaults.standard.string(forKey: subsKey) ?? "" }
     static var autoNext: Bool { UserDefaults.standard.object(forKey: autoNextKey) as? Bool ?? true }
+
+    /// Elección manual en el menú de pistas: se guarda como preferencia, así el siguiente capítulo
+    /// (o al volver a entrar) sale con el mismo idioma. Una pista que no es de ningún grupo conocido no cambia nada.
+    static func remember(audioTrack name: String) {
+        if let cat = ["castellano", "latino", "ingles"].first(where: { matches(name, $0) }) {
+            UserDefaults.standard.set(cat, forKey: audioKey)
+        }
+    }
+
+    /// Igual para los subtítulos; id < 0 es "Desactivado".
+    static func remember(subtitleTrack name: String, id: Int32) {
+        if id < 0 { UserDefaults.standard.set("off", forKey: subsKey); return }
+        if let cat = ["forzados", "castellano", "ingles"].first(where: { matches(name, $0) }) {
+            UserDefaults.standard.set(cat, forKey: subsKey)
+        }
+    }
 
     /// ¿El nombre de la pista encaja con la preferencia?
     static func matches(_ name: String, _ pref: String) -> Bool {

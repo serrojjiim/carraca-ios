@@ -9,7 +9,7 @@ struct SettingsView: View {
     @State private var manage = false
     @State private var confirmLogout = false
     @State private var confirmAutoDelete = false
-    @AppStorage(PlaybackPrefs.audioKey) private var prefAudio = ""
+    @AppStorage(PlaybackPrefs.audioKey) private var prefAudio = PlaybackPrefs.audioDefault
     @AppStorage(PlaybackPrefs.subsKey) private var prefSubs = ""
     @AppStorage(PlaybackPrefs.autoNextKey) private var prefAutoNext = true
     @AppStorage(DownloadPrefs.wifiOnlyKey) private var wifiOnly = true

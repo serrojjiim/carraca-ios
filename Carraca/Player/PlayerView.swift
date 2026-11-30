@@ -388,7 +388,7 @@ struct PlayerView: View {
             if !vlc.audioTracks.isEmpty {
                 Section("Audio") {
                     ForEach(vlc.audioTracks) { t in
-                        Button { vlc.setAudio(t.id) } label: {
+                        Button { vlc.setAudio(t.id); PlaybackPrefs.remember(audioTrack: t.name) } label: {
                             if t.id == vlc.currentAudio { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
                         }
                     }
@@ -397,7 +397,7 @@ struct PlayerView: View {
             if !vlc.subtitleTracks.isEmpty {
                 Section("Subtítulos") {
                     ForEach(vlc.subtitleTracks) { t in
-                        Button { vlc.setSubtitle(t.id) } label: {
+                        Button { vlc.setSubtitle(t.id); PlaybackPrefs.remember(subtitleTrack: t.name, id: t.id) } label: {
                             if t.id == vlc.currentSubtitle { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
                         }
                     }
