@@ -770,18 +770,23 @@ enum PlaybackPrefs {
     }
 
     /// ¿El nombre de la pista encaja con la preferencia?
+    /// Las siglas cortas ("spa", "eng", "lat"…) solo valen como palabra entera: así "Bengali" no cuenta como inglés.
     static func matches(_ name: String, _ pref: String) -> Bool {
         let n = name.lowercased()
+        let words = Set(n.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        func has(_ parts: [String], words codes: [String]) -> Bool {
+            parts.contains(where: { n.contains($0) }) || codes.contains(where: { words.contains($0) })
+        }
         switch pref {
         case "castellano":
-            if ["latino", "latam", "lat)", "mexic"].contains(where: { n.contains($0) }) { return false }
-            return ["castellano", "españa", "spain", "spa", "esp", "español", "spanish"].contains(where: { n.contains($0) })
+            if has(["latino", "latam", "mexic"], words: ["lat"]) { return false }
+            return has(["castellano", "castilian", "españa", "espana", "spain", "español", "espanol", "spanish"], words: ["spa", "esp"])
         case "latino":
-            return ["latino", "latam", "lat", "mexic"].contains(where: { n.contains($0) })
+            return has(["latino", "latam", "mexic"], words: ["lat"])
         case "ingles":
-            return ["eng", "english", "inglés", "ingles"].contains(where: { n.contains($0) })
+            return has(["english", "inglés", "ingles"], words: ["eng"])
         case "forzados":
-            return ["forz", "forced"].contains(where: { n.contains($0) })
+            return has(["forz", "forced"], words: [])
         default:
             return false
         }
