@@ -799,8 +799,11 @@ enum PlaybackPrefs {
         let same = tracks.filter { $0.id >= 0 && matches($0.name, pref) }
         guard !same.isEmpty else { return nil }
         if let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String], saved["cat"] == pref {
+            let o = saved["ord"].flatMap(Int.init)
+            // dos pistas con el mismo nombre: manda la posición
+            if let o, same.indices.contains(o), same[o].name == saved["name"] { return same[o] }
             if let n = saved["name"], let exact = same.first(where: { $0.name == n }) { return exact }
-            if let o = saved["ord"].flatMap(Int.init), same.indices.contains(o) { return same[o] }
+            if let o, same.indices.contains(o) { return same[o] }
         }
         return same.first
     }
