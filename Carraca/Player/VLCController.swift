@@ -322,7 +322,7 @@ final class VLCController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
             return
         }
         let audioPref = PlaybackPrefs.audio
-        if !audioPref.isEmpty, let t = audioTracks.first(where: { $0.id >= 0 && PlaybackPrefs.matches($0.name, audioPref) }),
+        if !audioPref.isEmpty, let t = PlaybackPrefs.pick(audio: audioTracks, pref: audioPref),
            t.id != currentAudio {
             setAudio(t.id)
         }
@@ -330,7 +330,7 @@ final class VLCController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         case "": break
         case "off": setSubtitle(-1)
         case let pref:
-            if let t = subtitleTracks.first(where: { $0.id >= 0 && PlaybackPrefs.matches($0.name, pref) }) {
+            if let t = PlaybackPrefs.pick(subtitle: subtitleTracks, pref: pref) {
                 setSubtitle(t.id)
             } else if pref == "forzados" {
                 setSubtitle(-1)
@@ -755,18 +755,54 @@ enum PlaybackPrefs {
 
     /// Elección manual en el menú de pistas: se guarda como preferencia, así el siguiente capítulo
     /// (o al volver a entrar) sale con el mismo idioma. Una pista que no es de ningún grupo conocido no cambia nada.
-    static func remember(audioTrack name: String) {
-        if let cat = ["castellano", "latino", "ingles"].first(where: { matches(name, $0) }) {
-            UserDefaults.standard.set(cat, forKey: audioKey)
-        }
+    static func remember(audio t: Track, among all: [Track]) {
+        guard let cat = ["castellano", "latino", "ingles"].first(where: { matches(t.name, $0) }) else { return }
+        UserDefaults.standard.set(cat, forKey: audioKey)
+        savePick(audioPickKey, cat: cat, track: t, among: all)
     }
 
     /// Igual para los subtítulos; id < 0 es "Desactivado".
-    static func remember(subtitleTrack name: String, id: Int32) {
-        if id < 0 { UserDefaults.standard.set("off", forKey: subsKey); return }
-        if let cat = ["forzados", "castellano", "ingles"].first(where: { matches(name, $0) }) {
-            UserDefaults.standard.set(cat, forKey: subsKey)
+    static func remember(subtitle t: Track, among all: [Track]) {
+        if t.id < 0 {
+            UserDefaults.standard.set("off", forKey: subsKey)
+            UserDefaults.standard.removeObject(forKey: subsPickKey)
+            return
         }
+        guard let cat = ["forzados", "castellano", "ingles"].first(where: { matches(t.name, $0) }) else { return }
+        UserDefaults.standard.set(cat, forKey: subsKey)
+        savePick(subsPickKey, cat: cat, track: t, among: all)
+    }
+
+    // Con 2 pistas del mismo idioma (p. ej. dos "Spanish"), el idioma solo no basta: se guarda también
+    // cuál de ellas era (su nombre exacto y su posición entre las de ese idioma).
+    private static let audioPickKey = "carraca.pref.audioPick"
+    private static let subsPickKey = "carraca.pref.subsPick"
+
+    private static func savePick(_ key: String, cat: String, track t: Track, among all: [Track]) {
+        let same = all.filter { $0.id >= 0 && matches($0.name, cat) }
+        let ord = same.firstIndex(where: { $0.id == t.id }) ?? 0
+        UserDefaults.standard.set(["cat": cat, "name": t.name, "ord": String(ord)], forKey: key)
+    }
+
+    /// Al cambiar el idioma en Ajustes se olvida la pista concreta elegida antes.
+    static func forgetPicks() {
+        UserDefaults.standard.removeObject(forKey: audioPickKey)
+        UserDefaults.standard.removeObject(forKey: subsPickKey)
+    }
+
+    /// La pista que toca para esa preferencia: la elegida a mano si sigue ahí (mismo nombre, o misma posición
+    /// entre las de ese idioma en otro capítulo); si no, la primera que encaje.
+    static func pick(audio tracks: [Track], pref: String) -> Track? { choose(tracks, pref: pref, key: audioPickKey) }
+    static func pick(subtitle tracks: [Track], pref: String) -> Track? { choose(tracks, pref: pref, key: subsPickKey) }
+
+    private static func choose(_ tracks: [Track], pref: String, key: String) -> Track? {
+        let same = tracks.filter { $0.id >= 0 && matches($0.name, pref) }
+        guard !same.isEmpty else { return nil }
+        if let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String], saved["cat"] == pref {
+            if let n = saved["name"], let exact = same.first(where: { $0.name == n }) { return exact }
+            if let o = saved["ord"].flatMap(Int.init), same.indices.contains(o) { return same[o] }
+        }
+        return same.first
     }
 
     /// ¿El nombre de la pista encaja con la preferencia?

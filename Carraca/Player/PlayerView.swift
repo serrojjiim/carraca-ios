@@ -22,6 +22,8 @@ struct PlayerView: View {
     @State private var epg: [EPGEntry] = []
     /// Directo: panel con la lista de canales (botón o deslizar desde el borde derecho).
     @State private var showChannels = false
+    /// Panel de audio, subtítulos y sincronización.
+    @State private var showTracks = false
     /// Directo: posición del canal actual dentro de item.channels (para anterior/siguiente).
     @State private var channelIndex: Int?
     /// Canales vistos hace poco (arriba en la lista de canales), calculados al abrirla.
@@ -137,7 +139,7 @@ struct PlayerView: View {
                 upNextCard(next)
             } else if vlc.failed {
                 failure
-            } else if (showControls || external.active) && !showChannels && !locked && dragMode != .close {
+            } else if (showControls || external.active) && !showChannels && !showTracks && !locked && dragMode != .close {
                 controls.transition(.opacity)
             }
             if showChannels {
@@ -148,6 +150,11 @@ struct PlayerView: View {
                              },
                              onPickStream: { pick($0) },
                              onClose: { withAnimation(.easeInOut(duration: 0.25)) { showChannels = false } })
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .zIndex(2)
+            }
+            if showTracks {
+                TrackPanel(vlc: vlc, onClose: { withAnimation(.easeInOut(duration: 0.25)) { showTracks = false } })
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                     .zIndex(2)
             }
@@ -384,36 +391,12 @@ struct PlayerView: View {
     }
 
     private var tracksMenu: some View {
-        Menu {
-            if !vlc.audioTracks.isEmpty {
-                Section("Audio") {
-                    ForEach(vlc.audioTracks) { t in
-                        Button { vlc.setAudio(t.id); PlaybackPrefs.remember(audioTrack: t.name) } label: {
-                            if t.id == vlc.currentAudio { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
-                        }
-                    }
-                }
-            }
-            if !vlc.subtitleTracks.isEmpty {
-                Section("Subtítulos") {
-                    ForEach(vlc.subtitleTracks) { t in
-                        Button { vlc.setSubtitle(t.id); PlaybackPrefs.remember(subtitleTrack: t.name, id: t.id) } label: {
-                            if t.id == vlc.currentSubtitle { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
-                        }
-                    }
-                }
-            }
-            Section("Sincronizar") {
-                Menu("Subtítulos (\(delayText(vlc.subtitleDelayMs)))") {
-                    Button("Adelantar 0,5 s") { vlc.subtitleDelayMs -= 500 }
-                    Button("Retrasar 0,5 s") { vlc.subtitleDelayMs += 500 }
-                    Button("Restablecer") { vlc.subtitleDelayMs = 0 }
-                }
-                Menu("Audio (\(delayText(vlc.audioDelayMs)))") {
-                    Button("Adelantar 0,1 s") { vlc.audioDelayMs -= 100 }
-                    Button("Retrasar 0,1 s") { vlc.audioDelayMs += 100 }
-                    Button("Restablecer") { vlc.audioDelayMs = 0 }
-                }
+        // panel propio, no un Menu: ver TrackPanel
+        Button {
+            hideWork?.cancel()
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showControls = false
+                showTracks = true
             }
         } label: {
             Image(systemName: "captions.bubble")
@@ -467,10 +450,6 @@ struct PlayerView: View {
                 .background(.ultraThinMaterial, in: Circle())
         }
         .accessibilityLabel("Opciones")
-    }
-
-    private func delayText(_ ms: Int) -> String {
-        ms == 0 ? "0 s" : String(format: "%+.1f s", Double(ms) / 1000).replacingOccurrences(of: ".", with: ",")
     }
 
     private func upNextCard(_ next: PlayItem) -> some View {
@@ -587,7 +566,7 @@ struct PlayerView: View {
     // MARK: Gestos (brillo, volumen, cerrar, cambiar de canal) y candado
 
     private func dragChanged(_ v: DragGesture.Value, size: CGSize) {
-        guard !locked, !showChannels, upNext == nil else { return }
+        guard !locked, !showChannels, !showTracks, upNext == nil else { return }
         let dx = v.translation.width, dy = v.translation.height
         if dragMode == nil {
             guard max(abs(dx), abs(dy)) > 12 else { return }
